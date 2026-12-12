@@ -22,10 +22,11 @@ jobs:
       cancel-in-progress: false
     env:
       MATRICULA_ENTORNO: ${{ (github.event_name == 'push' && 'PROD') || (inputs.entorno == 'prod' && 'PROD') || 'DEV' }}
-      SINGLESTORE_HOST: ${{ vars.SINGLESTORE_HOST }}
-      SINGLESTORE_PORT: ${{ vars.SINGLESTORE_PORT }}
-      SINGLESTORE_USER: ${{ vars.SINGLESTORE_USER }}
-      SINGLESTORE_DATABASE: ${{ vars.SINGLESTORE_DATABASE }}
+      # Se acepta cada valor como Variable o como Secret (environment o repositorio).
+      SINGLESTORE_HOST: ${{ vars.SINGLESTORE_HOST || secrets.SINGLESTORE_HOST }}
+      SINGLESTORE_PORT: ${{ vars.SINGLESTORE_PORT || secrets.SINGLESTORE_PORT }}
+      SINGLESTORE_USER: ${{ vars.SINGLESTORE_USER || secrets.SINGLESTORE_USER }}
+      SINGLESTORE_DATABASE: ${{ vars.SINGLESTORE_DATABASE || secrets.SINGLESTORE_DATABASE }}
       SINGLESTORE_DATABASE_PREFIX: ${{ vars.SINGLESTORE_DATABASE_PREFIX }}
       SINGLESTORE_SSL_MODE: ${{ vars.SINGLESTORE_SSL_MODE }}
       SINGLESTORE_PASSWORD: ${{ secrets.SINGLESTORE_PASSWORD }}
@@ -36,6 +37,19 @@ jobs:
           python-version: "3.11"
       - run: uv sync --locked
       - run: uv run pytest -m "not integracion" -q
+      - name: Verificar configuración del environment (sin mostrar valores)
+        run: |
+          faltan=""
+          for v in SINGLESTORE_HOST SINGLESTORE_USER SINGLESTORE_PASSWORD; do
+            if [ -n "${!v}" ]; then echo "$v: definida"; else echo "$v: FALTA"; faltan="$faltan $v"; fi
+          done
+          for v in SINGLESTORE_PORT SINGLESTORE_DATABASE SINGLESTORE_DATABASE_PREFIX SINGLESTORE_SSL_MODE; do
+            if [ -n "${!v}" ]; then echo "$v: definida"; else echo "$v: vacía (se usa el valor por defecto)"; fi
+          done
+          if [ -n "$faltan" ]; then
+            echo "::error::Faltan en el environment '${{ github.event_name == 'push' && 'prod' || inputs.entorno }}':$faltan. Configúralas en Settings → Environments (Variables; la contraseña como Secret)."
+            exit 1
+          fi
       - name: CA opcional
         run: |
           if [ -n "$CA" ]; then
