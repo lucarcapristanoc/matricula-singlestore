@@ -1,3 +1,5 @@
+> **Vigente: modelo de 5 tablas ([ADR 015](docs/adr/015-modelo-cinco-tablas-plan-free.md)).** Por el plan Free de Helios (una base, 10 objetos incluidas vistas, solo columnstore) el despliegue usa `STG_MATRICULA_CRUDA`, `STG_MATRICULA_DEPURADA`, `ERR_MATRICULA`, `FACT_MATRICULA` (hecho ancho) y `CTL_EVENTO`; `TMP_MATRICULA_VALIDADA` y `LKP_CARRERA` son temporales de sesión; sin dimensiones, agregados ni vistas persistentes; solo DEV. Donde este documento describa el modelo de 19 tablas, aplica a un workspace dedicado.
+
 > Diseño objetivo. Cada capa representa una base por entorno. dbt sujeto a validación; SQL/Python es alternativa.
 
 # Arquitectura

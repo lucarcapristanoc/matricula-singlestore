@@ -49,12 +49,35 @@ def test_division_respeta_opcional_y_literales():
     assert "';'" in sentencias[0].sql
 
 
-def test_catalogo_de_17_pasos():
-    texto = leer_sql(DIR_SQL / "migraciones" / "002_ddl_control.sql")
-    filas = re.findall(r"^\s*\((\d+), '([a-z_]+)'", texto, re.M)
-    assert len(filas) == 17
-    codigos = {c for _, c in filas}
-    assert "carga_lote" in codigos and "copy_into" not in codigos
+def test_catalogo_de_pasos_en_codigo():
+    from comun.constantes import PROCESOS
+
+    assert len(PROCESOS) == 11
+    claves = [v[0] for v in PROCESOS.values()]
+    assert len(set(claves)) == len(claves)
+    for padre_previo in (v[4:6] for v in PROCESOS.values()):
+        assert all(p is None or p in PROCESOS for p in padre_previo)
+    assert "carga_lote" in PROCESOS and "copy_into" not in PROCESOS
+
+
+def test_modelo_de_5_tablas_persistentes():
+    """ADR 015: el DDL crea exactamente las 5 tablas persistentes, sin vistas ni rowstore/reference."""
+    from comun.identificadores import TABLAS_PERSISTENTES
+
+    creadas = []
+    textos = [leer_sql(DIR_SQL / "000_registro_migraciones.sql")]
+    textos += [m.texto for m in listar_migraciones() if m.version != 1]
+    for texto in textos:
+        codigo = "\n".join(x.split("--")[0] for x in texto.splitlines())
+        assert not re.search(r"\b(CREATE\s+VIEW|ROWSTORE|REFERENCE|UNIQUE\s+KEY)\b", codigo)
+        creadas += re.findall(r"CREATE TABLE IF NOT EXISTS \{\{(\w+)\.(\w+)\}\}", codigo)
+    esperadas = {(capa, tabla) for capa, tablas in TABLAS_PERSISTENTES.items() for tabla in tablas}
+    assert len(creadas) == 5 and set(creadas) == esperadas
+
+
+def test_temporales_son_temporary():
+    for nombre in ("tmp_matricula_validada.sql", "lkp_carrera.sql"):
+        assert "CREATE TEMPORARY TABLE" in leer_sql(DIR_TRANSFORMACIONES / nombre)
 
 
 def test_pruebas_de_calidad_renderizan():

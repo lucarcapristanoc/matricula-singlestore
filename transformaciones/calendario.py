@@ -1,4 +1,8 @@
-"""Calendario de GOLD.DIM_TIEMPO generado en Python (2000-2035) más el miembro desconocido -1."""
+"""Calendario (2000-2035) más el miembro desconocido -1.
+
+Referencia de las reglas de tiempo; en el modelo de 5 tablas (ADR 015) no hay DIM_TIEMPO y los
+atributos se calculan en `transformaciones/sql/gold/fact_matricula.sql` con el mismo rango y clave.
+"""
 
 from __future__ import annotations
 

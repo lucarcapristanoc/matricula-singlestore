@@ -51,7 +51,7 @@ def dbt_build(context: dg.AssetExecutionContext, bronze_matricula: dict) -> dict
 
 
 @dg.asset(name="calidad_matricula", group_name="matricula",
-          description="CTL_CALIDAD, CTL_RECHAZO y conciliación en CTL_EJECUCION")
+          description="Calidad, rechazos y conciliación en CONTROL.CTL_EVENTO")
 def calidad_matricula(context: dg.AssetExecutionContext, dbt_build: dict) -> dict:
     with abrir_ejecucion(context.run_id, nueva=False) as ctx:
         resultado = paso_calidad(ctx, dbt_build, Path(dbt_build["archivo"]))

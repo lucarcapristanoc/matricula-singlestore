@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from comun.conexion import conectar  # noqa: E402
 from comun.config import cargar_configuracion  # noqa: E402
+from comun.constantes import PROCESOS  # noqa: E402
 
 COLOR_SERIE = "#257de0"  # slot 1 de la paleta de referencia (una sola serie por gráfico)
 
@@ -60,13 +61,17 @@ except Exception as error:
     st.error(f"Configuración de lectura incompleta: {error}")
     st.stop()
 
-en_curso = seguro("SELECT COD_EJECUCION, FEC_INICIO FROM {{CONTROL.CTL_EJECUCION}} WHERE COD_ESTADO = 'INICIADO'")
+en_curso = seguro("SELECT COD_EJECUCION, FEC_INICIO FROM {{CONTROL.CTL_EVENTO}} "
+                  "WHERE COD_TIPO = 'EJECUCION' AND COD_ESTADO = 'INICIADO'")
 if en_curso is not None and not en_curso.empty:
     st.info(f"Mantenimiento: corrida {en_curso.iloc[0]['COD_EJECUCION']} en curso desde "
             f"{en_curso.iloc[0]['FEC_INICIO']} UTC. GOLD muestra la última versión publicada.")
 
 resumen = seguro(
-    "SELECT * FROM {{CONTROL.VIW_RESUMEN_EJECUCION}} ORDER BY FEC_INICIO DESC LIMIT 20"
+    "SELECT CLV_EJECUCION, COD_EJECUCION, COD_PIPELINE, FEC_INICIO, FEC_FIN, "
+    "TIMESTAMPDIFF(SECOND, FEC_INICIO, FEC_FIN) AS CNT_DURACION_SEG, COD_ESTADO, CNT_LEIDAS, CNT_INSERTADAS, "
+    "CNT_RECHAZADAS, CNT_CONCILIADAS FROM {{CONTROL.CTL_EVENTO}} "
+    "WHERE COD_TIPO = 'EJECUCION' AND CLV_EJECUCION <> 0 ORDER BY FEC_INICIO DESC LIMIT 20"
 )
 if resumen is None or resumen.empty:
     st.write("Aún no hay corridas registradas.")
@@ -93,34 +98,45 @@ clv = int(ultima["CLV_EJECUCION"])
 col_izq, col_der = st.columns(2)
 with col_izq:
     st.markdown("**Rechazos por motivo** (última corrida)")
-    rech = seguro("SELECT COD_MOTIVO_RECHAZO AS MOTIVO, CNT_FILAS AS FILAS FROM {{CONTROL.CTL_RECHAZO}} "
-                  "WHERE CLV_EJECUCION = %s ORDER BY CNT_FILAS DESC", (clv,))
+    rech = seguro("SELECT COD_MOTIVO_RECHAZO AS MOTIVO, CNT_FILAS AS FILAS FROM {{CONTROL.CTL_EVENTO}} "
+                  "WHERE COD_TIPO = 'RECHAZO' AND CLV_EJECUCION = %s ORDER BY CNT_FILAS DESC", (clv,))
     if rech is not None and not rech.empty:
         st.bar_chart(rech, x="MOTIVO", y="FILAS", color=COLOR_SERIE, horizontal=True)
 with col_der:
     st.markdown("**Secuencia de pasos**")
-    pasos = seguro("SELECT NUM_ORDEN, COD_PROCESO, COD_PROCESO_PADRE, COD_ESTADO, CNT_DURACION_MS, CNT_FILAS "
-                   "FROM {{CONTROL.VIW_SECUENCIA_EJECUCION}} WHERE CLV_EJECUCION = %s ORDER BY NUM_ORDEN", (clv,))
+    pasos = seguro("SELECT COD_PROCESO, COD_ESTADO, CNT_DURACION_MS, CNT_FILAS FROM {{CONTROL.CTL_EVENTO}} "
+                   "WHERE COD_TIPO = 'PASO' AND CLV_EJECUCION = %s", (clv,))
     if pasos is not None:
+        # Orden y padre desde el catálogo en código (antes CTL_PROCESO, ADR 015).
+        catalogo = pasos["COD_PROCESO"].map(PROCESOS)
+        pasos.insert(0, "NUM_ORDEN", catalogo.map(lambda p: p[3] if isinstance(p, tuple) else 99))
+        pasos.insert(2, "COD_PROCESO_PADRE", catalogo.map(lambda p: p[4] if isinstance(p, tuple) else None))
+        pasos = pasos.sort_values("NUM_ORDEN")
         st.dataframe(pasos, hide_index=True, width="stretch")
 
 st.markdown("**Matrículas por carrera** (GOLD publicado)")
-carreras = seguro("SELECT NOM_CARRERA, CNT_MATRICULAS, POR_RETIRO, NUM_PROMEDIO, MTO_INGRESOS "
-                  "FROM {{GOLD.AGG_RESUMEN_CARRERA}} WHERE CLV_CARRERA <> -1 ORDER BY CNT_MATRICULAS DESC")
+# Agregados calculados por consulta sobre el hecho ancho (ADR 015: sin tablas AGG_*).
+carreras = seguro(
+    "SELECT NOM_CARRERA, COUNT(*) AS CNT_MATRICULAS, "
+    "CAST(SUM(CASE WHEN COD_ESTADO = 'RETIRADO' THEN 1 ELSE 0 END) / COUNT(*) AS DECIMAL(9,6)) AS POR_RETIRO, "
+    "CAST(AVG(NUM_PROMEDIO) AS DECIMAL(5,2)) AS NUM_PROMEDIO, SUM(MTO_PAGO) AS MTO_INGRESOS "
+    "FROM {{GOLD.FACT_MATRICULA}} WHERE CLV_CARRERA <> -1 GROUP BY NOM_CARRERA ORDER BY CNT_MATRICULAS DESC"
+)
 if carreras is not None and not carreras.empty:
     st.bar_chart(carreras.head(15), x="NOM_CARRERA", y="CNT_MATRICULAS", color=COLOR_SERIE, horizontal=True)
     with st.expander("Tabla completa por carrera"):
         st.dataframe(carreras, hide_index=True, width="stretch")
 
 st.markdown("**Matrículas por día** (GOLD publicado)")
-diaria = seguro("SELECT FEC_MATRICULA, CNT_MATRICULAS FROM {{GOLD.AGG_MATRICULA_DIARIA}} "
-                "WHERE CLV_TIEMPO <> -1 ORDER BY FEC_MATRICULA")
+diaria = seguro("SELECT FEC_MATRICULA, COUNT(*) AS CNT_MATRICULAS FROM {{GOLD.FACT_MATRICULA}} "
+                "WHERE CLV_TIEMPO <> -1 GROUP BY FEC_MATRICULA ORDER BY FEC_MATRICULA")
 if diaria is not None and not diaria.empty:
     st.line_chart(diaria, x="FEC_MATRICULA", y="CNT_MATRICULAS", color=COLOR_SERIE)
 
 st.markdown("**Pruebas de calidad** (última corrida)")
-calidad = seguro("SELECT NOM_MODELO, NOM_REGLA, COD_RESULTADO, CNT_FILAS_FALLIDAS FROM {{CONTROL.CTL_CALIDAD}} "
-                 "WHERE CLV_EJECUCION = %s ORDER BY COD_RESULTADO, NOM_MODELO", (clv,))
+calidad = seguro("SELECT NOM_MODELO, NOM_REGLA, COD_ESTADO AS COD_RESULTADO, CNT_FILAS AS CNT_FILAS_FALLIDAS "
+                 "FROM {{CONTROL.CTL_EVENTO}} WHERE COD_TIPO = 'CALIDAD' AND CLV_EJECUCION = %s "
+                 "ORDER BY COD_RESULTADO, NOM_MODELO", (clv,))
 if calidad is not None:
     st.dataframe(calidad, hide_index=True, width="stretch")
 

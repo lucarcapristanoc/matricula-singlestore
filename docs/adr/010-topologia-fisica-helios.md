@@ -1,6 +1,7 @@
 # ADR 010 — Topología física en SingleStore Helios
 
 Estado: aceptada. Comprobada en la imagen local `singlestoredb-dev` (SingleStore 10.10, 2026-12-05);
+**Modificada por [ADR 015](015-modelo-cinco-tablas-plan-free.md):** el tier compartido de Helios no admite ROWSTORE/REFERENCE ni UNIQUE secundarias; el DDL vigente es solo columnstore.
 **pendiente de confirmar en Helios** (permisos, agregadores y límites de la cuenta).
 
 ## Decisión

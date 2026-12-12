@@ -79,6 +79,56 @@ def test_base_defecto_invalida(monkeypatch):
         cargar_configuracion()
 
 
+def test_base_unica_capas_como_prefijo():
+    r = ResolutorCapas("MATRICULA", "DEV", "db_lucar_1")
+    assert r.topologia == "BASE_UNICA"
+    assert r.tabla("SILVER", "ERR_MATRICULA") == "`db_lucar_1`.`MATRICULA_DEV_SILVER__ERR_MATRICULA`"
+    assert r.tabla("GOLD", "FACT_MATRICULA_NVO") == "`db_lucar_1`.`MATRICULA_DEV_GOLD__FACT_MATRICULA_NVO`"
+    assert r.renderizar("SELECT 1 FROM {{CONTROL.CTL_EVENTO}}") == (
+        "SELECT 1 FROM `db_lucar_1`.`MATRICULA_DEV_CONTROL__CTL_EVENTO`"
+    )
+    assert r.base("BRONZE") == "db_lucar_1"
+    with pytest.raises(IdentificadorNoPermitido):
+        r.tabla("BRONZE", "ERR_MATRICULA")
+
+
+def test_base_unica_nombre_maximo_cabe_en_64():
+    from comun.identificadores import TABLAS
+
+    r = ResolutorCapas("A" * 20, "PROD", "db")
+    for capa, tablas in TABLAS.items():
+        for tabla in tablas:
+            assert len(r.nombre_tabla(capa, tabla)) <= 64
+
+
+@pytest.mark.parametrize("base", ["db`x", "db.x", "1 OR 1"])
+def test_base_unica_invalida(base):
+    with pytest.raises(IdentificadorNoPermitido):
+        ResolutorCapas("MATRICULA", "DEV", base)
+
+
+def test_topologia_base_unica_desde_config(monkeypatch):
+    from comun.config import ConfiguracionIncompleta, cargar_configuracion
+
+    monkeypatch.setenv("SINGLESTORE_HOST", "svc-x.singlestore.com")
+    monkeypatch.setenv("SINGLESTORE_USER", "u")
+    monkeypatch.setenv("SINGLESTORE_PASSWORD", "p")
+    monkeypatch.setenv("MATRICULA_ENTORNO", "DEV")
+    monkeypatch.setenv("SINGLESTORE_DATABASE_PREFIX", "MATRICULA")
+    monkeypatch.setenv("MATRICULA_TOPOLOGIA", "BASE_UNICA")
+    monkeypatch.setenv("SINGLESTORE_DATABASE", "db_lucar_1")
+    assert cargar_configuracion().resolutor.base("GOLD") == "db_lucar_1"
+    monkeypatch.setenv("MATRICULA_TOPOLOGIA", "BASES")
+    assert cargar_configuracion().resolutor.base("GOLD") == "MATRICULA_DEV_GOLD"
+    monkeypatch.setenv("MATRICULA_TOPOLOGIA", "BASE_UNICA")
+    monkeypatch.setenv("SINGLESTORE_DATABASE", "")
+    with pytest.raises(ConfiguracionIncompleta):
+        cargar_configuracion()
+    monkeypatch.setenv("MATRICULA_TOPOLOGIA", "OTRA")
+    with pytest.raises(ConfiguracionIncompleta):
+        cargar_configuracion()
+
+
 def test_tls_desactivado_solo_en_local(monkeypatch):
     from comun.config import ConfiguracionIncompleta, cargar_configuracion
 

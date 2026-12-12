@@ -64,12 +64,20 @@ def leer_seed(ruta: Path = RUTA_SEED) -> list[tuple[str, str]]:
     return filas
 
 
-def cargar_lkp_carrera(cx: Any, r: ResolutorCapas) -> int:
-    """Seed: reemplaza el catálogo en una transacción (no es BRONZE)."""
-    filas = leer_seed()
-    tabla = r.tabla("SILVER", "LKP_CARRERA")
+def _recrear_temporal(cx: Any, r: ResolutorCapas, tabla: str, plantilla_ddl: str) -> str:
+    """Crea la tabla TEMPORARY de sesión (ADR 015) y devuelve su nombre físico citado."""
+    nombre = r.tabla("SILVER", tabla)
     with cx.cursor() as cur:
-        cur.execute(f"DELETE FROM {tabla}")
+        cur.execute(f"DROP TEMPORARY TABLE IF EXISTS {nombre}")
+        cur.execute(plantilla(plantilla_ddl, r))
+    return nombre
+
+
+def cargar_lkp_carrera(cx: Any, r: ResolutorCapas) -> int:
+    """Seed en tabla TEMPORARY de sesión: vive mientras dure la conexión de datos (no es BRONZE)."""
+    filas = leer_seed()
+    tabla = _recrear_temporal(cx, r, "LKP_CARRERA", "lkp_carrera.sql")
+    with cx.cursor() as cur:
         cur.executemany(f"INSERT INTO {tabla} (NOM_FACULTAD, NOM_CARRERA) VALUES (%s, %s)", filas)
     cx.commit()
     return len(filas)
@@ -94,14 +102,12 @@ def _fila_tmp(nom_archivo: str, num_fila: int, contenido: str | None, fec_carga:
 
 
 def validar_ejecucion(cx: Any, r: ResolutorCapas, clv: int) -> ResultadoValidacion:
-    """Publica en TMP_MATRICULA_VALIDADA las líneas tipadas de la corrida (idempotente)."""
-    tmp = r.tabla("SILVER", "TMP_MATRICULA_VALIDADA")
+    """Carga en TMP_MATRICULA_VALIDADA (TEMPORARY de sesión, se recrea vacía) las líneas tipadas."""
+    tmp = _recrear_temporal(cx, r, "TMP_MATRICULA_VALIDADA", "tmp_matricula_validada.sql")
     sql_pagina = plantilla("bronze_pagina.sql", r)
     sql_insert = (
         f"INSERT INTO {tmp} ({', '.join(COLUMNAS_TMP)}) VALUES ({', '.join(['%s'] * len(COLUMNAS_TMP))})"
     )
-    with cx.cursor() as cur:
-        cur.execute(f"DELETE FROM {tmp} WHERE CLV_EJECUCION = %s", (clv,))
     cx.commit()
 
     rechazos: Counter[str] = Counter()

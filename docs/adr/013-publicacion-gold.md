@@ -1,6 +1,7 @@
 # ADR 013 — Publicación de GOLD tras validación
 
 Estado: aceptada.
+**Modificada por [ADR 015](015-modelo-cinco-tablas-plan-free.md):** se publica una sola tabla (`FACT_MATRICULA`).
 
 ## Decisión
 1. Cada tabla GOLD se reconstruye completa en `<TABLA>_NVO` (`CREATE TABLE … LIKE`).

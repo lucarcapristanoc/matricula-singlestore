@@ -6,7 +6,14 @@ import os
 import re
 from dataclasses import dataclass, field
 
-from comun.identificadores import ResolutorCapas, validar_entorno, validar_prefijo
+from comun.identificadores import (
+    TOPOLOGIAS,
+    IdentificadorNoPermitido,
+    ResolutorCapas,
+    validar_entorno,
+    validar_prefijo,
+    validar_topologia,
+)
 
 MODOS_SSL = ("VERIFY_IDENTITY", "VERIFY_CA", "DESACTIVADO_LOCAL")
 HOSTS_LOCALES = ("127.0.0.1", "localhost", "::1")
@@ -29,10 +36,13 @@ class Configuracion:
     timeout_seg: int = 30
     # Base por defecto al conectar; obligatoria en el tier compartido (Free/Shared) de Helios.
     base_defecto: str | None = None
+    # BASES (una base por capa) o BASE_UNICA (capas como prefijo de tabla en base_defecto). ADR 015.
+    topologia: str = "BASES"
 
     @property
     def resolutor(self) -> ResolutorCapas:
-        return ResolutorCapas(self.prefijo, self.entorno)
+        base_unica = self.base_defecto if self.topologia == "BASE_UNICA" else None
+        return ResolutorCapas(self.prefijo, self.entorno, base_unica)
 
 
 def _cargar_dotenv() -> None:
@@ -77,6 +87,8 @@ def cargar_configuracion(lectura: bool = False) -> Configuracion:
         raise ConfiguracionIncompleta(f"SINGLESTORE_SSL_MODE debe ser uno de {MODOS_SSL}")
     if modo_ssl == "DESACTIVADO_LOCAL" and (host not in HOSTS_LOCALES or entorno != "DEV"):
         raise ConfiguracionIncompleta("DESACTIVADO_LOCAL solo se permite con host local y entorno DEV")
+    base_defecto = _base_defecto()
+    topologia = _topologia(base_defecto)
     return Configuracion(
         entorno=entorno,
         prefijo=prefijo,
@@ -86,8 +98,19 @@ def cargar_configuracion(lectura: bool = False) -> Configuracion:
         contrasena=contrasena,
         modo_ssl=modo_ssl,
         ssl_ca=os.getenv("SINGLESTORE_SSL_CA") or None,
-        base_defecto=_base_defecto(),
+        base_defecto=base_defecto,
+        topologia=topologia,
     )
+
+
+def _topologia(base_defecto: str | None) -> str:
+    try:
+        topologia = validar_topologia(_env("MATRICULA_TOPOLOGIA", "BASES"))
+    except IdentificadorNoPermitido as error:
+        raise ConfiguracionIncompleta(f"MATRICULA_TOPOLOGIA debe ser uno de {TOPOLOGIAS}") from error
+    if topologia == "BASE_UNICA" and not base_defecto:
+        raise ConfiguracionIncompleta("MATRICULA_TOPOLOGIA=BASE_UNICA requiere SINGLESTORE_DATABASE")
+    return topologia
 
 
 def _base_defecto() -> str | None:
@@ -102,4 +125,8 @@ def _base_defecto() -> str | None:
 def resolutor_sin_conexion() -> ResolutorCapas:
     """Resolutor solo con entorno/prefijo (para renderizar SQL sin credenciales)."""
     _cargar_dotenv()
-    return ResolutorCapas(_env("SINGLESTORE_DATABASE_PREFIX", "MATRICULA"), _env("MATRICULA_ENTORNO", "DEV"))
+    base_defecto = _base_defecto()
+    base_unica = base_defecto if _topologia(base_defecto) == "BASE_UNICA" else None
+    return ResolutorCapas(
+        _env("SINGLESTORE_DATABASE_PREFIX", "MATRICULA"), _env("MATRICULA_ENTORNO", "DEV"), base_unica
+    )

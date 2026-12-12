@@ -51,7 +51,7 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     parser = argparse.ArgumentParser(description="Carga BRONZE y aplica DDL en SingleStore Helios.")
     parser.add_argument("--ddl", action="store_true", help="Aplica migraciones pendientes y termina")
-    parser.add_argument("--crear-bases", action="store_true", help="Con --ddl: crea las 4 bases (administrador)")
+    parser.add_argument("--crear-bases", action="store_true", help="Con --ddl: crea las bases (admin)")
     parser.add_argument("--archivo", type=Path, default=ARCHIVO_DEFECTO)
     parser.add_argument("--cod-ejecucion", default=None, help="UUID de corrida (default: nuevo)")
     parser.add_argument("--solo-bronze", action="store_true", help="Solo carga BRONZE (sin SILVER/GOLD)")

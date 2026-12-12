@@ -27,5 +27,5 @@ Normalización: `NOM_NOMBRES` y `NOM_APELLIDOS` en formato título sin espacios 
 ## Pruebas obligatorias
 - Fixtures: línea vacía, truncada, fecha imposible, DNI con cero inicial, coma decimal, monto con miles, duplicado y reintento.
 - PK únicas, no nulas; FK sin huérfanos; catálogo único; rangos y estados del contrato; sumas GOLD iguales a FACT.
-- Tasa de rechazo por corrida: rechazadas/leídas; si cero leídas, marcar corrida sin datos. Más de 10% bloquea publicación. Registrar PASS/FAIL/WARN y conteo en CTL_CALIDAD.
+- Tasa de rechazo por corrida: rechazadas/leídas; si cero leídas, marcar corrida sin datos. Más de 10% bloquea publicación. Registrar PASS/FAIL/WARN y conteo en CTL_EVENTO (COD_TIPO = 'CALIDAD', ADR 015).
 - Conciliación: leídas = rechazadas + duplicadas válidas + ganadoras; ganadoras = nuevas + actualizadas + sin cambio. Vacías son rechazo, no categoría adicional. Pruebas unitarias sin red e integración DEV separada.

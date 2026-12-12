@@ -1,8 +1,8 @@
 """Pruebas de calidad como código (equivalentes a los tests dbt de la especificación).
 
 Cada prueba es una consulta que devuelve el número de filas que incumplen la regla. Las
-pruebas GOLD se ejecutan sobre las copias `_NVO` antes de publicar: cualquier FAIL bloquea
-la publicación. Los resultados se registran en CONTROL.CTL_CALIDAD.
+pruebas GOLD se ejecutan sobre la copia `FACT_MATRICULA_NVO` antes de publicar: cualquier FAIL
+bloquea la publicación. Los resultados se registran en CONTROL.CTL_EVENTO (COD_TIPO = 'CALIDAD').
 """
 
 from __future__ import annotations
@@ -96,58 +96,43 @@ def pruebas_silver() -> list[Prueba]:
 
 
 def pruebas_gold() -> list[Prueba]:
-    def t(tabla: str) -> str:
-        return "{{GOLD." + tabla + SUFIJO_NUEVA + "}}"
+    """Pruebas sobre la copia `FACT_MATRICULA_NVO` antes de publicar (hecho ancho, ADR 015).
 
-    dc, de, dt, f = t("DIM_CARRERA"), t("DIM_ESTUDIANTE"), t("DIM_TIEMPO"), t("FACT_MATRICULA")
-    arc, ars, amd = t("AGG_RESUMEN_CARRERA"), t("AGG_RESUMEN_SEMESTRE"), t("AGG_MATRICULA_DIARIA")
-    pruebas: list[Prueba] = []
-    for modelo, tabla, pk in (
-        ("dim_carrera", dc, "CLV_CARRERA"),
-        ("dim_estudiante", de, "CLV_ESTUDIANTE"),
-        ("dim_tiempo", dt, "CLV_TIEMPO"),
-        ("fact_matricula", f, "COD_MATRICULA"),
-        ("agg_resumen_carrera", arc, "CLV_CARRERA"),
-        ("agg_matricula_diaria", amd, "CLV_TIEMPO"),
-    ):
-        pruebas.append(Prueba(modelo, f"unique({pk.lower()})", _unico(tabla, pk)))
-        pruebas.append(Prueba(modelo, f"not_null({pk.lower()})", _no_nulo(tabla, pk)))
-    pruebas += [
-        Prueba("agg_resumen_semestre", "unique_combination_of_columns(cod_ciclo, num_semestre)",
-               _unico(ars, "COD_CICLO, NUM_SEMESTRE")),
-        Prueba("dim_carrera", "unique(nom_carrera)", _unico(dc, "NOM_CARRERA")),
-        Prueba("dim_estudiante", "unique(cod_estudiante)", _unico(de, "COD_ESTUDIANTE")),
-        Prueba("fact_matricula", "relationships(clv_estudiante, dim_estudiante)",
-               _relacion(f, "CLV_ESTUDIANTE", de, "CLV_ESTUDIANTE")),
-        Prueba("fact_matricula", "relationships(clv_carrera, dim_carrera)",
-               _relacion(f, "CLV_CARRERA", dc, "CLV_CARRERA")),
-        Prueba("fact_matricula", "relationships(clv_tiempo, dim_tiempo)", _relacion(f, "CLV_TIEMPO", dt, "CLV_TIEMPO")),
-        Prueba("agg_resumen_carrera", "relationships(clv_carrera, dim_carrera)",
-               _relacion(arc, "CLV_CARRERA", dc, "CLV_CARRERA")),
-        Prueba("agg_matricula_diaria", "relationships(clv_tiempo, dim_tiempo)",
-               _relacion(amd, "CLV_TIEMPO", dt, "CLV_TIEMPO")),
-        Prueba("dim_tiempo", "accepted_values(ind_fin_semana, ['0','1'])",
-               f"SELECT COUNT(*) FROM {dt} WHERE IND_FIN_SEMANA NOT IN ('0', '1')"),
-        Prueba("fact_matricula", "rows_equal(stg_matricula_depurada)",
+    Sustituyen a las de dimensiones y agregados: las dimensiones son atributos degenerados del
+    hecho, así que se comprueba que cada clave tenga un único atributo (dimensión consistente).
+    """
+    f = "{{GOLD.FACT_MATRICULA" + SUFIJO_NUEVA + "}}"
+    m = "fact_matricula"
+
+    def _clave_con_un_atributo(clave: str, atributos: str) -> str:
+        # La clave -1 (desconocido) agrupa valores distintos a propósito: se excluye.
+        return (
+            f"SELECT COUNT(*) FROM (SELECT {clave} FROM {f} WHERE {clave} <> -1 GROUP BY {clave} "
+            f"HAVING COUNT(DISTINCT {atributos}) > 1) X"
+        )
+
+    return [
+        Prueba(m, "unique(cod_matricula)", _unico(f, "COD_MATRICULA")),
+        Prueba(m, "not_null(cod_matricula)", _no_nulo(f, "COD_MATRICULA")),
+        Prueba(m, "rows_equal(stg_matricula_depurada)",
                f"SELECT ABS((SELECT COUNT(*) FROM {f}) - "
                "(SELECT COUNT(*) FROM {{SILVER.STG_MATRICULA_DEPURADA}}))"),
+        Prueba(m, "sum_equal(mto_pago, stg_matricula_depurada)",
+               f"SELECT CASE WHEN (SELECT COALESCE(SUM(MTO_PAGO), 0) FROM {f}) = "
+               "(SELECT COALESCE(SUM(MTO_PAGO), 0) FROM {{SILVER.STG_MATRICULA_DEPURADA}}) THEN 0 ELSE 1 END"),
+        Prueba(m, "dimension_consistente(clv_carrera -> nom_carrera, nom_facultad)",
+               _clave_con_un_atributo("CLV_CARRERA", "NOM_CARRERA, NOM_FACULTAD")),
+        Prueba(m, "dimension_consistente(clv_estudiante -> cod_estudiante)",
+               _clave_con_un_atributo("CLV_ESTUDIANTE", "COD_ESTUDIANTE")),
+        Prueba(m, "dimension_consistente(clv_tiempo -> fec_matricula)",
+               _clave_con_un_atributo("CLV_TIEMPO", "FEC_MATRICULA")),
+        Prueba(m, "accepted_values(ind_fin_semana, ['0','1'])",
+               f"SELECT COUNT(*) FROM {f} WHERE IND_FIN_SEMANA NOT IN ('0', '1')"),
+        Prueba(m, "not_null(clv_ejecucion)", _no_nulo(f, "CLV_EJECUCION")),
+        Prueba(m, "claves_desconocidas(-1)",
+               f"SELECT COUNT(*) FROM {f} WHERE CLV_ESTUDIANTE = -1 OR CLV_CARRERA = -1 OR CLV_TIEMPO = -1",
+               severidad="warn"),
     ]
-    for modelo, tabla in (("agg_resumen_carrera", arc), ("agg_resumen_semestre", ars), ("agg_matricula_diaria", amd)):
-        pruebas.append(Prueba(modelo, "sum_equal(cnt_matriculas, fact)",
-                              _suma_igual(tabla, "CNT_MATRICULAS", "COUNT(*)", f)))
-        pruebas.append(Prueba(modelo, "sum_equal(mto_ingresos, fact)",
-                              _suma_igual(tabla, "MTO_INGRESOS", "SUM(MTO_PAGO)", f)))
-    for modelo, tabla, pk in (("dim_carrera", dc, "CLV_CARRERA"), ("dim_estudiante", de, "CLV_ESTUDIANTE"),
-                              ("dim_tiempo", dt, "CLV_TIEMPO")):
-        pruebas.append(Prueba(modelo, "miembro_desconocido(-1)",
-                              f"SELECT CASE WHEN COUNT(*) = 1 THEN 0 ELSE 1 END FROM {tabla} WHERE {pk} = -1"))
-    for modelo, tabla in (("dim_carrera", dc), ("dim_estudiante", de), ("dim_tiempo", dt), ("fact_matricula", f),
-                          ("agg_resumen_carrera", arc), ("agg_resumen_semestre", ars), ("agg_matricula_diaria", amd)):
-        pruebas.append(Prueba(modelo, "not_null(clv_ejecucion)", _no_nulo(tabla, "CLV_EJECUCION")))
-    pruebas.append(Prueba("fact_matricula", "claves_desconocidas(-1)",
-                          f"SELECT COUNT(*) FROM {f} WHERE CLV_ESTUDIANTE = -1 OR CLV_CARRERA = -1 OR CLV_TIEMPO = -1",
-                          severidad="warn"))
-    return pruebas
 
 
 def ejecutar_pruebas(cx: Any, r: ResolutorCapas, pruebas: Sequence[Prueba], clv: int) -> list[ResultadoCalidad]:

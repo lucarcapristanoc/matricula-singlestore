@@ -1,7 +1,7 @@
 """Pasos del pipeline, independientes de Dagster (los usan la CLI y los assets).
 
 bronze_matricula → dbt_build (SQL equivalente: SILVER, GOLD, calidad bloqueante, publicación)
-→ calidad_matricula (CTL_RECHAZO, CTL_CALIDAD, conciliación y estado final).
+→ calidad_matricula (rechazos, calidad, conciliación y estado final en CTL_EVENTO).
 """
 
 from __future__ import annotations
@@ -64,13 +64,10 @@ def abrir_ejecucion(cod_ejecucion: str, nueva: bool) -> Iterator[ContextoEjecuci
 
 
 def _clv_existente(registro: RegistroControl, cod_ejecucion: str) -> int:
-    filas = registro._consultar(
-        f"SELECT CLV_EJECUCION, COD_ESTADO FROM {registro._t('CTL_EJECUCION')} WHERE COD_EJECUCION = %s",
-        (cod_ejecucion,),
-    )
-    if not filas:
+    encontrada = registro.buscar_ejecucion(cod_ejecucion)
+    if encontrada is None:
         raise RuntimeError(f"No existe la corrida {cod_ejecucion}")
-    clv, estado = filas[0]
+    clv, estado = encontrada
     if estado != ESTADO_INICIADO:
         raise RuntimeError(f"La corrida {cod_ejecucion} está {estado}; no se continúa")
     return int(clv)
@@ -190,15 +187,13 @@ def paso_calidad(ctx: ContextoEjecucion, transformacion: dict, ruta: Path | None
             cur.execute(f"SELECT COUNT(*) FROM {r.tabla('BRONZE', 'STG_MATRICULA_CRUDA')} WHERE CLV_EJECUCION = %s",
                         (clv,))
             (leidas,) = cur.fetchone()
-            cur.execute(
-                f"SELECT COUNT(*), COUNT(DISTINCT COD_MATRICULA) FROM {r.tabla('SILVER', 'TMP_MATRICULA_VALIDADA')} "
-                "WHERE CLV_EJECUCION = %s AND COD_MOTIVO_RECHAZO IS NULL", (clv,))
-            validas, ganadoras = cur.fetchone()
         ctx.cx.commit()
+        # TMP_MATRICULA_VALIDADA es temporal de la sesión de dbt_build (ADR 015): ganadoras y
+        # duplicadas vienen de su resultado; leídas y rechazos se recalculan desde BRONZE y ERR.
         previa = transformacion["conciliacion"]
         conciliacion = Conciliacion(
-            leidas=int(leidas), rechazadas=sum(rechazos.values()), ganadoras=int(ganadoras),
-            duplicadas_descartadas=int(validas) - int(ganadoras), insertadas=previa["insertadas"],
+            leidas=int(leidas), rechazadas=sum(rechazos.values()), ganadoras=previa["ganadoras"],
+            duplicadas_descartadas=previa["duplicadas_descartadas"], insertadas=previa["insertadas"],
             actualizadas=previa["actualizadas"], sin_cambio=previa["sin_cambio"],
         )
         reg.registrar_rechazos(clv, rechazos)

@@ -1,6 +1,7 @@
 # ADR 014 — Conciliación sin doble conteo y registro de migraciones
 
 Estado: aceptada.
+**Modificada por [ADR 015](015-modelo-cinco-tablas-plan-free.md):** el control y el registro de migraciones viven en `CONTROL.CTL_EVENTO`.
 
 ## Conciliación
 `leídas = rechazadas + ganadoras + duplicadas_descartadas` y

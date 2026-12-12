@@ -1,3 +1,5 @@
+> **Vigente: modelo de 5 tablas ([ADR 015](docs/adr/015-modelo-cinco-tablas-plan-free.md)).** Por el plan Free de Helios (una base, 10 objetos incluidas vistas, solo columnstore) el despliegue usa `STG_MATRICULA_CRUDA`, `STG_MATRICULA_DEPURADA`, `ERR_MATRICULA`, `FACT_MATRICULA` (hecho ancho) y `CTL_EVENTO`; `TMP_MATRICULA_VALIDADA` y `LKP_CARRERA` son temporales de sesión; sin dimensiones, agregados ni vistas persistentes; solo DEV. Donde este documento describa el modelo de 19 tablas, aplica a un workspace dedicado.
+
 # Arquitectura SingleStore Helios — especificación de implementación
 
 Estado: propuesta, no desplegada. Repositorio `matricula-singlestore`. Código y documentación en español; SQL en mayúsculas. Se conserva el contrato funcional del proyecto fuente. Las referencias a BRONZE/SILVER/GOLD/CONTROL son lógicas: resolver a `MATRICULA_{DEV|PROD}_{CAPA}` mediante configuración. Usar identificadores físicos con capitalización consistente y comprobar sensibilidad a mayúsculas. No usar credenciales reales en documentación.

@@ -23,7 +23,7 @@ Integración y despliegue: INTEGRACION_GITHUB_SINGLESTORE.md, GITHUB_SINGLESTORE
 | `transformaciones/silver.py`, `gold.py`, `sql/` | SILVER por `CLV_EJECUCION`; GOLD en `_NVO` y publicación |
 | `transformaciones/seeds/lkp_carrera.csv` | Catálogo de carreras (única fuente de verdad) |
 | `calidad/` | Pruebas equivalentes a dbt y conciliación |
-| `control/registro.py` | CTL_EJECUCION, pasos, bitácora, calidad, rechazos |
+| `control/registro.py` | CTL_EVENTO: corridas, pasos, bitácora, calidad, rechazos (ADR 015) |
 | `orquestacion/` | Pasos del pipeline y definiciones Dagster |
 | `monitoreo/app_streamlit.py` | Dashboard de solo lectura |
 | `infraestructura/` | Manifiesto de recursos y plantilla de permisos |
@@ -68,6 +68,10 @@ docker run -d --name matricula-s2-dev -e ROOT_PASSWORD="<secreto>" -p 127.0.0.1:
 
 Son tiempos de un contenedor local de un nodo, no un benchmark de Helios. El cuello de botella es la
 validación en Python con ida y vuelta de 1 M filas (candidato a optimizar con lotes mayores o en paralelo).
+
+**Helios plan Free, modelo de 5 tablas (ADR 015, 2026-12-12, DEV):** 10 000 registros: 10 106 leídas =
+565 rechazadas + 9 454 depuradas + 87 duplicadas, conciliación exacta, 28/28 pruebas PASS, 5 objetos en la base.
+Los resultados anteriores corresponden al modelo de 19 tablas en la imagen local.
 
 ## Pendiente (requiere cuenta Helios)
 Crear workspace y bases en Helios, aplicar `infraestructura/permisos.sql` con usuarios de servicio,

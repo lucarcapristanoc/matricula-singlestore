@@ -1,10 +1,36 @@
--- Arranque del registro de migraciones. Se ejecuta siempre (idempotente) y no se registra.
--- Requiere que la base CONTROL exista (001_bases.sql o creada por el administrador).
-CREATE ROWSTORE REFERENCE TABLE IF NOT EXISTS {{CONTROL.CTL_MIGRACION}} (
-    NUM_VERSION      DECIMAL(4,0)  NOT NULL,
-    NOM_ARCHIVO      VARCHAR(100)  NOT NULL,
-    COD_CHECKSUM     CHAR(64)      NOT NULL,
-    COD_USU_MODIF    VARCHAR(255)  NOT NULL,
-    FEC_APLICACION   DATETIME(6)   NOT NULL,
-    PRIMARY KEY (NUM_VERSION)  -- PKY_MIGRACION
+-- Arranque de CONTROL. Se ejecuta siempre (idempotente) y no se registra.
+-- CTL_EVENTO reúne en una sola tabla (ADR 015) lo que antes eran CTL_EJECUCION, CTL_PROCESO,
+-- CTL_EJECUCION_PROCESO, AUD_BITACORA, CTL_CALIDAD, CTL_RECHAZO y CTL_MIGRACION.
+-- COD_TIPO: EJECUCION | PASO | BITACORA | CALIDAD | RECHAZO | MIGRACION.
+-- Columnstore (el tier compartido no admite rowstore/reference). CLV_EJECUCION no es
+-- AUTO_INCREMENT: la asigna Python (MAX + 1) y 0 queda reservada para INICIAL.
+CREATE TABLE IF NOT EXISTS {{CONTROL.CTL_EVENTO}} (
+    CLV_EVENTO          BIGINT         NOT NULL AUTO_INCREMENT,
+    CLV_EJECUCION       BIGINT         NOT NULL,
+    COD_TIPO            VARCHAR(20)    NOT NULL,
+    COD_EJECUCION       VARCHAR(64)    NULL,
+    COD_PIPELINE        VARCHAR(30)    NULL,
+    COD_PROCESO         VARCHAR(100)   NULL,
+    COD_CAPA            VARCHAR(20)    NULL,
+    COD_ESTADO          VARCHAR(20)    NULL,
+    NOM_MODELO          VARCHAR(100)   NULL,
+    NOM_REGLA           VARCHAR(200)   NULL,
+    COD_MOTIVO_RECHAZO  VARCHAR(30)    NULL,
+    NUM_VERSION         DECIMAL(4,0)   NULL,
+    COD_CHECKSUM        CHAR(64)       NULL,
+    FEC_INICIO          DATETIME(6)    NULL,
+    FEC_FIN             DATETIME(6)    NULL,
+    FEC_REGISTRO        DATETIME(6)    NOT NULL,
+    CNT_FILAS           BIGINT         NULL,
+    CNT_DURACION_MS     BIGINT         NULL,
+    CNT_LEIDAS          BIGINT         NULL,
+    CNT_INSERTADAS      BIGINT         NULL,
+    CNT_ACTUALIZADAS    BIGINT         NULL,
+    CNT_RECHAZADAS      BIGINT         NULL,
+    CNT_CONCILIADAS     BIGINT         NULL,
+    COD_USU_MODIF       VARCHAR(255)   NULL,
+    DES_MENSAJE         VARCHAR(4000)  NULL,
+    PRIMARY KEY (CLV_EVENTO),  -- PKY_EVENTO
+    SORT KEY (CLV_EJECUCION, COD_TIPO),
+    KEY IDX_EVENTO_COD_EJECUCION (COD_EJECUCION) USING HASH
 );

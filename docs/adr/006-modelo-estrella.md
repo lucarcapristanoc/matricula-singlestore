@@ -1,6 +1,7 @@
 # ADR 006 — Modelo estrella en GOLD
 
 Estado: aceptada (diseño heredado del proyecto fuente, adaptado a Helios).
+**Modificada por [ADR 015](015-modelo-cinco-tablas-plan-free.md):** en el plan Free GOLD es un único hecho ancho; la estrella se conserva para un workspace dedicado.
 
 ## Contexto
 Los reportes miden matrículas, retiros, promedio e ingresos por carrera, semestre y día.

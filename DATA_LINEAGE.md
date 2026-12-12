@@ -1,4 +1,6 @@
 # Linaje y trazabilidad
+
+> Modelo vigente (ADR 015): CSV → BRONZE.STG_MATRICULA_CRUDA → TMP (temporal) → SILVER.STG_MATRICULA_DEPURADA / ERR_MATRICULA → GOLD.FACT_MATRICULA (hecho ancho; LKP_CARRERA temporal aporta carrera y facultad). Control y bitácora en CONTROL.CTL_EVENTO. El diagrama siguiente describe el modelo de workspace dedicado.
 ```mermaid
 flowchart LR
  CSV --> BRONZE --> STG --> TMP --> SILVER --> FACT --> AGG
