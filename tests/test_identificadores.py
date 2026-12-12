@@ -44,6 +44,41 @@ def test_sanitizacion():
     assert len(sanitizar("x" * 5000)) == 4000
 
 
+def test_variables_vacias_usan_defecto(monkeypatch):
+    """GitHub Actions exporta `${{ vars.X }}` inexistente como cadena vacía."""
+    from comun.config import cargar_configuracion
+
+    monkeypatch.setenv("SINGLESTORE_HOST", "svc-x.singlestore.com")
+    monkeypatch.setenv("SINGLESTORE_USER", "u")
+    monkeypatch.setenv("SINGLESTORE_PASSWORD", "p")
+    for nombre in ("SINGLESTORE_DATABASE_PREFIX", "SINGLESTORE_PORT", "SINGLESTORE_SSL_MODE", "MATRICULA_ENTORNO"):
+        monkeypatch.setenv(nombre, "")
+    cfg = cargar_configuracion()
+    assert (cfg.prefijo, cfg.puerto, cfg.modo_ssl, cfg.entorno) == ("MATRICULA", 3306, "VERIFY_IDENTITY", "DEV")
+
+
+@pytest.mark.parametrize(("valor", "esperado"), [("", None), ("db_lucar_1", "db_lucar_1")])
+def test_base_defecto(monkeypatch, valor, esperado):
+    from comun.config import cargar_configuracion
+
+    monkeypatch.setenv("SINGLESTORE_HOST", "svc-x.singlestore.com")
+    monkeypatch.setenv("SINGLESTORE_USER", "u")
+    monkeypatch.setenv("SINGLESTORE_PASSWORD", "p")
+    monkeypatch.setenv("SINGLESTORE_DATABASE", valor)
+    assert cargar_configuracion().base_defecto == esperado
+
+
+def test_base_defecto_invalida(monkeypatch):
+    from comun.config import ConfiguracionIncompleta, cargar_configuracion
+
+    monkeypatch.setenv("SINGLESTORE_HOST", "svc-x.singlestore.com")
+    monkeypatch.setenv("SINGLESTORE_USER", "u")
+    monkeypatch.setenv("SINGLESTORE_PASSWORD", "p")
+    monkeypatch.setenv("SINGLESTORE_DATABASE", "db`; DROP")
+    with pytest.raises(ConfiguracionIncompleta):
+        cargar_configuracion()
+
+
 def test_tls_desactivado_solo_en_local(monkeypatch):
     from comun.config import ConfiguracionIncompleta, cargar_configuracion
 

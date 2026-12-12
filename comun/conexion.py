@@ -34,7 +34,10 @@ def configurar_sesion_utc(conexion: Any) -> None:
 
 
 def conectar(config: Configuracion | None = None, lectura: bool = False) -> Any:
-    """Abre una conexión sin base por defecto (las consultas usan nombres totalmente calificados)."""
+    """Abre una conexión; las consultas usan nombres totalmente calificados.
+
+    La base por defecto (SINGLESTORE_DATABASE) solo se fija si está configurada: el tier compartido la exige.
+    """
     import pymysql
 
     config = config or cargar_configuracion(lectura=lectura)
@@ -43,6 +46,7 @@ def conectar(config: Configuracion | None = None, lectura: bool = False) -> Any:
         port=config.puerto,
         user=config.usuario,
         password=config.contrasena,
+        database=config.base_defecto,
         ssl=None if config.modo_ssl == "DESACTIVADO_LOCAL" else _contexto_ssl(config),
         connect_timeout=config.timeout_seg,
         read_timeout=None,

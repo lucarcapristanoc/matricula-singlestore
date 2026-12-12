@@ -6,6 +6,7 @@ Crear environments dev y prod en Settings → Environments; limitar prod a main 
 | SINGLESTORE_HOST | Variable | Endpoint SQL del workspace |
 | SINGLESTORE_PORT | Variable | 3306 (confirmar) |
 | SINGLESTORE_USER | Variable | Usuario de servicio del entorno |
+| SINGLESTORE_DATABASE | Variable opcional | Base por defecto; obligatoria en tier compartido (Free/Shared) |
 | SINGLESTORE_DATABASE_PREFIX | Variable | MATRICULA |
 | SINGLESTORE_SSL_MODE | Variable | VERIFY_IDENTITY (interpretado por la aplicación) |
 | SINGLESTORE_WORKSPACE_ID | Variable | ID del workspace |

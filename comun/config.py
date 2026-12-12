@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 
 from comun.identificadores import ResolutorCapas, validar_entorno, validar_prefijo
@@ -26,6 +27,8 @@ class Configuracion:
     modo_ssl: str = "VERIFY_IDENTITY"
     ssl_ca: str | None = None
     timeout_seg: int = 30
+    # Base por defecto al conectar; obligatoria en el tier compartido (Free/Shared) de Helios.
+    base_defecto: str | None = None
 
     @property
     def resolutor(self) -> ResolutorCapas:
@@ -40,11 +43,21 @@ def _cargar_dotenv() -> None:
     load_dotenv(override=False)
 
 
+def _env(nombre: str, defecto: str) -> str:
+    """Lee una variable tratando vacío como no definida.
+
+    GitHub Actions exporta `${{ vars.X }}` como cadena vacía cuando la variable no existe
+    en el environment; `os.getenv(nombre, defecto)` devolvería "" en lugar del defecto.
+    """
+    valor = os.getenv(nombre, "").strip()
+    return valor or defecto
+
+
 def cargar_configuracion(lectura: bool = False) -> Configuracion:
     """Lee la configuración. Con `lectura=True` usa el usuario de solo lectura del dashboard."""
     _cargar_dotenv()
-    entorno = validar_entorno(os.getenv("MATRICULA_ENTORNO", "DEV"))
-    prefijo = validar_prefijo(os.getenv("SINGLESTORE_DATABASE_PREFIX", "MATRICULA"))
+    entorno = validar_entorno(_env("MATRICULA_ENTORNO", "DEV"))
+    prefijo = validar_prefijo(_env("SINGLESTORE_DATABASE_PREFIX", "MATRICULA"))
     host = os.getenv("SINGLESTORE_HOST", "").strip()
     if lectura:
         usuario = os.getenv("SINGLESTORE_LECTURA_USER", "").strip()
@@ -59,7 +72,7 @@ def cargar_configuracion(lectura: bool = False) -> Configuracion:
     ]
     if faltantes:
         raise ConfiguracionIncompleta("Faltan variables de conexión: " + ", ".join(faltantes))
-    modo_ssl = os.getenv("SINGLESTORE_SSL_MODE", "VERIFY_IDENTITY").strip().upper()
+    modo_ssl = _env("SINGLESTORE_SSL_MODE", "VERIFY_IDENTITY").upper()
     if modo_ssl not in MODOS_SSL:
         raise ConfiguracionIncompleta(f"SINGLESTORE_SSL_MODE debe ser uno de {MODOS_SSL}")
     if modo_ssl == "DESACTIVADO_LOCAL" and (host not in HOSTS_LOCALES or entorno != "DEV"):
@@ -68,17 +81,25 @@ def cargar_configuracion(lectura: bool = False) -> Configuracion:
         entorno=entorno,
         prefijo=prefijo,
         host=host,
-        puerto=int(os.getenv("SINGLESTORE_PORT", "3306")),
+        puerto=int(_env("SINGLESTORE_PORT", "3306")),
         usuario=usuario,
         contrasena=contrasena,
         modo_ssl=modo_ssl,
         ssl_ca=os.getenv("SINGLESTORE_SSL_CA") or None,
+        base_defecto=_base_defecto(),
     )
+
+
+def _base_defecto() -> str | None:
+    valor = os.getenv("SINGLESTORE_DATABASE", "").strip()
+    if not valor:
+        return None
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", valor):
+        raise ConfiguracionIncompleta("SINGLESTORE_DATABASE no es un identificador válido")
+    return valor
 
 
 def resolutor_sin_conexion() -> ResolutorCapas:
     """Resolutor solo con entorno/prefijo (para renderizar SQL sin credenciales)."""
     _cargar_dotenv()
-    return ResolutorCapas(
-        os.getenv("SINGLESTORE_DATABASE_PREFIX", "MATRICULA"), os.getenv("MATRICULA_ENTORNO", "DEV")
-    )
+    return ResolutorCapas(_env("SINGLESTORE_DATABASE_PREFIX", "MATRICULA"), _env("MATRICULA_ENTORNO", "DEV"))
