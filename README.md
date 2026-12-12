@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # matricula-singlestore
 
 Pipeline medallion (BRONZE → SILVER → GOLD + CONTROL) sobre SingleStore Helios para matrícula
@@ -73,3 +74,6 @@ validación en Python con ida y vuelta de 1 M filas (candidato a optimizar con l
 Crear workspace y bases en Helios, aplicar `infraestructura/permisos.sql` con usuarios de servicio,
 repetir 10 mil y 1 millón en DEV (riesgos restantes en ADR 010), probar el adaptador dbt (ADR 011)
 y el proveedor Terraform.
+=======
+# matricula-singlestore
+>>>>>>> af98d4cc3815a30f49eed9838e5aed9ebc73b9da
