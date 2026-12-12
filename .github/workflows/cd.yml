@@ -1,0 +1,50 @@
+# CD: push a main o manual. Aplica migraciones y valida esquema. No genera datos en PROD.
+# El environment `prod` debe exigir aprobación (Settings → Environments).
+name: cd
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      entorno:
+        description: "Entorno destino"
+        type: choice
+        options: [dev, prod]
+        default: dev
+permissions:
+  contents: read
+jobs:
+  desplegar:
+    runs-on: ubuntu-latest
+    environment: ${{ github.event_name == 'push' && 'prod' || inputs.entorno }}
+    concurrency:
+      group: cd-${{ github.event_name == 'push' && 'prod' || inputs.entorno }}
+      cancel-in-progress: false
+    env:
+      MATRICULA_ENTORNO: ${{ (github.event_name == 'push' && 'PROD') || (inputs.entorno == 'prod' && 'PROD') || 'DEV' }}
+      SINGLESTORE_HOST: ${{ vars.SINGLESTORE_HOST }}
+      SINGLESTORE_PORT: ${{ vars.SINGLESTORE_PORT }}
+      SINGLESTORE_USER: ${{ vars.SINGLESTORE_USER }}
+      SINGLESTORE_DATABASE_PREFIX: ${{ vars.SINGLESTORE_DATABASE_PREFIX }}
+      SINGLESTORE_SSL_MODE: ${{ vars.SINGLESTORE_SSL_MODE }}
+      SINGLESTORE_PASSWORD: ${{ secrets.SINGLESTORE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.11"
+      - run: uv sync --locked
+      - run: uv run pytest -m "not integracion" -q
+      - name: CA opcional
+        run: |
+          if [ -n "$CA" ]; then
+            printf '%s' "$CA" > "$RUNNER_TEMP/ca.pem"
+            echo "SINGLESTORE_SSL_CA=$RUNNER_TEMP/ca.pem" >> "$GITHUB_ENV"
+          fi
+        env:
+          CA: ${{ secrets.SINGLESTORE_SSL_CA }}
+      - name: Migraciones DDL (idempotentes, con checksum)
+        run: uv run python -m ingesta.cargar_bronze --ddl
+      - name: Pruebas de esquema (integración, solo DEV)
+        if: ${{ env.MATRICULA_ENTORNO == 'DEV' }}
+        run: uv run pytest -m integracion -q -k "conexion or hash"

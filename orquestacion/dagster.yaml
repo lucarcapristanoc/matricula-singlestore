@@ -1,0 +1,8 @@
+# Copiar a $DAGSTER_HOME/dagster.yaml. Una sola corrida del pipeline a la vez.
+concurrency:
+  runs:
+    tag_concurrency_limits:
+      - key: "matricula/concurrencia"
+        limit: 1
+telemetry:
+  enabled: false

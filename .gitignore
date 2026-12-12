@@ -1,0 +1,18 @@
+# Entorno
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.env
+*.pem
+
+# Datos generados (no versionar CSV ni manifiestos)
+data/landing/*.csv
+data/landing/_resumen.json
+data/manifiestos/
+artefactos/
+
+# Dagster
+.dagster_home/
+tmp*/

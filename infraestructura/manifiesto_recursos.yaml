@@ -1,0 +1,22 @@
+# Manifiesto de recursos Helios (alternativa a Terraform mientras no se compruebe la
+# cobertura del proveedor). Se completa a mano tras crear los recursos en el portal o la
+# API de gestión. Sin secretos. Estado: pendiente, ningún recurso creado.
+workspace_group: matricula
+entornos:
+  DEV:
+    workspace_id: "<pendiente>"
+    region: "<pendiente>"
+    endpoint_sql: "<pendiente>"
+    bases: [MATRICULA_DEV_BRONZE, MATRICULA_DEV_SILVER, MATRICULA_DEV_GOLD, MATRICULA_DEV_CONTROL]
+    usuarios:
+      pipeline: usr_pipeline_dev
+      dashboard: usr_dashboard_dev
+    acceso_red: "IP del runner autorizado y del equipo local (sin 0.0.0.0/0)"
+  PROD:
+    workspace_id: "<pendiente; separado de DEV si el presupuesto lo permite>"
+    bases: [MATRICULA_PROD_BRONZE, MATRICULA_PROD_SILVER, MATRICULA_PROD_GOLD, MATRICULA_PROD_CONTROL]
+    usuarios:
+      pipeline: usr_pipeline_prod
+      dashboard: usr_dashboard_prod
+tls: "VERIFY_IDENTITY (certificado y hostname)"
+almacenamiento_externo: ninguno
